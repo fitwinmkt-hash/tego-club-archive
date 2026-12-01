@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+  <title>아카이브 일괄 복원 | TEGO Tennis Club</title>
+  <link rel="icon" href="/assets/tego-shield.webp"><link rel="stylesheet" href="/archive-import.css">
+  <script type="module" src="/archive-import.js"></script>
+</head>
+<body>
+  <header><div class="wrap top"><a href="/"><img alt="TEGO 홈" src="/assets/tego-wordmark.webp" width="107" height="39"></a><a href="/members?tab=admin">회원 관리로 돌아가기 ↗</a></div></header>
+  <main class="wrap">
+    <p class="section-label">CLUB ARCHIVE</p><h1>아카이브 일괄 복원</h1>
+    <p class="lede">기존 사진과 입상 기록을 회원 보관함으로 가져옵니다.</p>
+    <section id="gate" aria-live="polite"><p>운영진 권한을 확인하고 있습니다.</p></section>
+    <div id="workspace" hidden>
+      <section aria-labelledby="choose-title">
+        <h2 id="choose-title">복원할 파일 선택</h2>
+        <p class="help">전달받은 복원 색인과 사진 ZIP을 선택하세요. 연도별 ZIP은 원하는 것만 선택할 수 있습니다. 결과 기록만 가져올 때는 색인만 있으면 됩니다.</p>
+        <div class="chooser"><label>복원 색인 <small>JSON 또는 JSONL</small><input id="manifest" type="file" accept=".json,.jsonl" multiple></label><label>사진 압축 파일 <small>BAND 연도별 ZIP 및 댓글 사진 ZIP</small><input id="archives" type="file" accept=".zip" multiple></label></div>
+        <details id="download-box" hidden><summary>내가 보관한 원본 ZIP 열기</summary><ul id="archive-downloads"></ul></details>
+        <label class="check"><input id="results" type="checkbox" checked> 색인에 있는 입상 기록도 포함</label>
+        <div id="summary" class="summary" aria-live="polite">색인을 선택하면 복원 범위를 확인할 수 있습니다.</div>
+      </section>
+      <section aria-labelledby="run-title"><h2 id="run-title">복원 진행</h2>
+        <p class="help">복원하는 동안 브라우저를 열어 두세요. 중단한 경우 같은 파일을 다시 선택하면 서버에 저장된 항목부터 확인해 이어갑니다.</p>
+        <div class="actions"><button id="start" disabled>복원 시작</button><button id="stop" class="quiet" disabled>일시 정지</button></div>
+        <progress id="meter" value="0" max="1" aria-label="복원 진행률"></progress>
+        <p id="state" role="status">대기 중</p><p id="counts"></p>
+        <details id="errors" hidden><summary>처리하지 못한 항목</summary><ul id="error-list"></ul></details>
+      </section>
+    </div>
+  </main>
+</body></html>

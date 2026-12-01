@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="TEGO 테니스 클럽 공식 홈페이지. 단체사진으로 만나는 클럽의 10년, 사진 보관함, 경기 기록과 대회 일정.">
+  <title>TEGO Tennis Club | 클럽 아카이브</title>
+  <link rel="icon" href="/assets/tego-shield.webp" type="image/webp">
+  <link rel="preload" href="/assets/tego-opening.gif?v=2" as="image" type="image/gif" media="(prefers-reduced-motion: no-preference)" fetchpriority="high">
+  <link rel="stylesheet" href="/styles.css?v=11">
+  <script src="/main.js?v=16" defer></script>
+</head>
+<body>
+  <div class="opening" aria-hidden="true">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="/assets/tego-intro.webp">
+      <img alt="" width="1101" height="398" src="/assets/tego-opening.gif?v=2" fetchpriority="high">
+    </picture>
+  </div>
+  <a class="skip" href="#content">본문 바로가기</a>
+  <header class="mast">
+    <div class="mast-inner">
+      <a class="brand" href="/" aria-label="TEGO 테니스 클럽 홈"><img width="340" height="123" src="/assets/tego-wordmark.webp" alt="TEGO Tennis for All"></a>
+      <nav class="index-nav" aria-label="클럽 목차">
+        <a href="/photos">사진 보관함</a>
+        <a href="/honours">명예의 전당</a>
+        <a href="/videos">경기 영상</a>
+        <a href="/calendar">대회 일정</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content">
+    <h1 class="sr-only">TEGO 테니스 클럽</h1>
+    <section class="featured" aria-roledescription="슬라이드 쇼" aria-label="TEGO의 대표 단체사진">
+      <div class="feature-stage">
+          <figure class="feature-slide is-current" data-title="클럽의 이름을 펼친 날" aria-hidden="false">
+            <picture><source media="(max-width: 680px)" srcset="/assets/highlights/hero-2016-small.webp"><img width="1280" height="720" src="/assets/highlights/hero-2016.webp" alt="코트에서 새 TEGO 현수막을 함께 펼쳐 든 회원들" fetchpriority="high"></picture>
+          </figure>
+          <figure class="feature-slide" data-title="TEGO 챔피언십" aria-hidden="true">
+            <picture><source media="(max-width: 680px)" srcset="/assets/highlights/hero-championship-group-small.webp"><img width="1280" height="720" src="/assets/highlights/hero-championship-group.webp" alt="파란 TEGO 챔피언십 현수막 뒤에 모여 카메라를 향해 손을 흔드는 회원들" decoding="async"></picture>
+          </figure>
+          <figure class="feature-slide" data-title="BEST90배 전국클럽대항전 우승" aria-hidden="true">
+            <picture><source media="(max-width: 680px)" srcset="/assets/highlights/hero-2024-small.webp"><img width="1280" height="720" src="/assets/highlights/hero-2024.webp" alt="BEST90배 전국클럽대항전 우승을 함께 기념하는 회원들" decoding="async"></picture>
+          </figure>
+          <figure class="feature-slide" data-title="TEGO 회장배 챔피언십" aria-hidden="true">
+            <picture><source media="(max-width: 680px)" srcset="/assets/highlights/hero-2025-small.webp"><img width="1280" height="720" src="/assets/highlights/hero-2025.webp" alt="테니스 코트에 모인 TEGO 회장배 참가 회원들" decoding="async"></picture>
+          </figure>
+      </div>
+      <div class="feature-bottom wrap">
+        <div class="feature-controls" hidden>
+          <div class="slide-dots" role="group" aria-label="대표사진 선택">
+            <button type="button" data-to="0" aria-label="클럽의 이름을 펼친 날 사진 보기" aria-pressed="true"></button>
+            <button type="button" data-to="1" aria-label="TEGO 챔피언십 단체사진 보기" aria-pressed="false"></button>
+            <button type="button" data-to="2" aria-label="BEST90배 전국클럽대항전 우승 사진 보기" aria-pressed="false"></button>
+            <button type="button" data-to="3" aria-label="TEGO 회장배 챔피언십 사진 보기" aria-pressed="false"></button>
+          </div>
+          <div class="transport" aria-label="슬라이드 조작">
+            <button type="button" id="prev-slide" aria-label="이전 사진"><span class="chev back" aria-hidden="true"></span></button>
+            <button type="button" id="play-slides" aria-label="자동 재생 일시정지"><span class="play-state" aria-hidden="true"></span></button>
+            <button type="button" id="next-slide" aria-label="다음 사진"><span class="chev" aria-hidden="true"></span></button>
+          </div>
+        </div>
+      </div>
+      <span id="photo-announcement" class="sr-only" aria-live="polite"></span>
+    </section>
+  </main>
+</body>
+</html>

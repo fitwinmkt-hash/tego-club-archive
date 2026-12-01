@@ -1,0 +1,125 @@
+.records-archive {
+  padding-block: clamp(24px, 4vw, 58px) clamp(48px, 7vw, 96px);
+}
+
+.records-archive h1 {
+  margin-bottom: clamp(18px, 2.5vw, 36px);
+  color: var(--pine);
+  font-size: clamp(1.65rem, 3.2vw, 3.1rem);
+  line-height: 1.15;
+  letter-spacing: -.06em;
+}
+
+.record-count, .record-empty {
+  color: var(--muted);
+  font-size: .95rem;
+}
+
+.records-index {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 clamp(18px, 2.4vw, 36px);
+  margin-block: .5rem 1.5rem;
+}
+
+.records-index a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--pine);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.records-index a:hover, .record-title a:hover {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.records-section {
+  display: grid;
+  grid-template-columns: minmax(6rem, .24fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(18px, 3vw, 50px);
+  padding-block: clamp(20px, 3vw, 40px);
+  border-top: 1px solid var(--pine);
+  scroll-margin-top: 1rem;
+}
+
+.records-section h2 {
+  color: var(--pine);
+  font: 500 clamp(1.8rem, 3.6vw, 3.4rem)/1.1 var(--serif);
+  letter-spacing: -.045em;
+}
+
+.record-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.record-row {
+  display: flex;
+  gap: clamp(14px, 2.5vw, 36px);
+  align-items: center;
+  padding-block: clamp(14px, 2vw, 28px);
+}
+
+.record-row:first-child { padding-top: 0; }
+.record-row + .record-row { border-top: 1px solid var(--line); }
+.record-row:last-child { padding-bottom: 0; }
+
+.record-image {
+  display: block;
+  flex: none;
+  width: clamp(110px, 19vw, 245px);
+  aspect-ratio: 16 / 10;
+  background: #edf2ef;
+}
+
+.records-videos .record-image { aspect-ratio: 16 / 9; }
+
+img.record-image, .record-image img {
+  object-fit: cover;
+}
+
+.record-image img {
+  width: 100%;
+  height: 100%;
+}
+
+.record-main {
+  display: grid;
+  align-content: center;
+  gap: .24rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.record-date {
+  color: var(--muted);
+  font-size: .83rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-title {
+  color: var(--pine);
+  font-size: clamp(1.08rem, 1.85vw, 1.6rem);
+  line-height: 1.4;
+  letter-spacing: -.04em;
+}
+
+.record-meta, .record-people {
+  font-size: clamp(.89rem, 1.3vw, 1.04rem);
+  line-height: 1.5;
+}
+
+.record-meta { color: var(--muted); }
+.record-people { color: var(--ink); }
+
+@media (max-width: 620px) {
+  .records-section { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .record-image { width: clamp(88px, 27vw, 150px); }
+  .records-index { margin-bottom: 1rem; }
+}

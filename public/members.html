@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b4930">
+  <meta name="robots" content="noindex,nofollow">
+  <title>회원 아카이브 · TEGO Tennis Club</title>
+  <link rel="stylesheet" href="/members.css?v=14">
+  <script type="module" src="/members.js?v=14"></script>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <header class="mast">
+    <a class="brand" href="/" aria-label="TEGO 홈"><img src="/assets/tego-wordmark.webp" width="106" height="39" alt="TEGO"></a>
+    <nav aria-label="클럽 목차">
+      <a href="/photos">사진 보관함</a>
+      <a href="/honours">명예의 전당</a>
+      <a href="/videos">경기 영상</a>
+      <a href="/calendar">대회 일정</a>
+      <a class="current" href="/members?manage=1" aria-current="page">회원 공간</a>
+    </nav>
+  </header>
+  <main id="main" tabindex="-1">
+    <section class="intro">
+      <div class="word"><span class="line"></span> TEGO MEMBERS</div>
+      <h1>회원 아카이브<span>.</span></h1>
+      <p>함께 뛴 날의 사진과 입상 기록을 모으는 곳입니다.</p>
+    </section>
+    <div id="app" aria-busy="true"><p class="loading" role="status">회원 정보를 확인하고 있습니다…</p></div>
+    <noscript><p>사진을 열고 기록을 등록하려면 브라우저에서 자바스크립트를 켜 주세요.</p></noscript>
+  </main>
+  <footer><a href="/">TEGO TENNIS CLUB</a><span>TENNIS FOR ALL</span></footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+</body>
+</html>

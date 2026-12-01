@@ -1,0 +1,17 @@
+dist/
+node_modules/
+.wrangler/
+.env
+.env.*
+!.env.example
+*.key
+*.zip
+*.sqlite
+__pycache__/
+*.pyc
+.DS_Store
+.openai/local*
+.private-archive/
+server/launch-seed.enc
+.dev.vars
+.dev.vars.*

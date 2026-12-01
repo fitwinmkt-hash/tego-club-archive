@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="TEGO 회원들이 코트에서 함께한 순간과 대회 사진을 모았습니다.">
+  <title>사진 보관함 · TEGO Tennis Club</title>
+  <link rel="icon" href="/assets/tego-shield.webp" type="image/webp">
+  <link rel="preload" href="/api/photos/mosaic?format=atlas" as="fetch" crossorigin="anonymous">
+  <link rel="preload" href="/api/photos/mosaic-atlas" as="image">
+  <link rel="modulepreload" href="/tego-mosaic.js?v=12">
+  <link rel="stylesheet" href="/styles.css?v=9">
+  <link rel="stylesheet" href="/photo-gallery.css?v=15">
+  <script type="module" src="/photo-gallery.js?v=15"></script>
+</head>
+<body>
+  <a class="skip" href="#content">본문 바로가기</a>
+  <header class="mast">
+    <div class="mast-inner">
+      <a class="brand" href="/" aria-label="TEGO 테니스 클럽 홈"><img width="340" height="123" src="/assets/tego-wordmark.webp" alt="TEGO Tennis for All"></a>
+      <nav class="index-nav" aria-label="클럽 목차">
+        <a href="/photos" aria-current="page">사진 보관함</a>
+        <a href="/honours">명예의 전당</a>
+        <a href="/videos">경기 영상</a>
+        <a href="/calendar">대회 일정</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap photo-archive" id="content">
+    <div class="archive-heading">
+      <h1>사진 보관함</h1>
+      <a href="/members?manage=1">회원 사진 관리</a>
+    </div>
+    <div data-photo-gallery data-gallery-filters></div>
+    <noscript><p>사진을 보려면 자바스크립트를 켜 주세요.</p></noscript>
+  </main>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b4930">
+  <title>대회 캘린더 · TEGO Tennis Club</title>
+  <meta name="description" content="KATA, KATO, 대한테니스협회 생활체육의 주요 동호인 테니스 대회를 한 달력에서 확인하세요.">
+  <link rel="stylesheet" href="/calendar.css?v=14">
+  <script type="module" src="/calendar.js"></script>
+</head>
+<body>
+  <a class="skip" href="#calendar">달력으로 건너뛰기</a>
+  <header class="top"><div class="rail nav">
+    <a href="/" class="brand" aria-label="TEGO 홈"><img src="/assets/tego-wordmark.webp" alt="TEGO"></a>
+    <nav aria-label="클럽 목차">
+      <a href="/photos">사진 보관함</a>
+      <a href="/honours">명예의 전당</a>
+      <a href="/videos">경기 영상</a>
+      <a href="/calendar" aria-current="page">대회 일정</a>
+      <a class="nav-member" href="/members?manage=1">회원 공간 <span aria-hidden="true">↗</span></a>
+    </nav>
+  </div></header>
+  <main id="calendar" class="rail">
+    <header class="intro">
+      <div><p class="eyebrow"><span></span> TOURNAMENT CALENDAR</p><h1>대회 캘린더<span>.</span></h1>
+      <p class="lede">KATA, KATO, 대한테니스협회 생활체육의 주요 동호인 대회를 모았습니다.</p></div>
+      <div class="intro-aside"><span class="stamp" id="stamp-label">일정 확인일</span><strong id="stamp-date">2026. 11. 29.</strong></div>
+    </header>
+    <div id="calendar-ops" hidden><button id="add-schedule" class="ops-button" type="button">+ 공개 일정 추가</button></div>
+    <dialog id="schedule-dialog" aria-labelledby="edit-title"><form id="schedule-form">
+      <div class="editor-heading"><h2 id="edit-title">공개 대회 일정</h2><button type="button" id="close-editor" aria-label="닫기">×</button></div>
+      <p>협회에서 확인한 공지만 입력하세요. 저장하면 클럽 공개 달력에 반영됩니다.</p>
+      <div class="editor-fields">
+        <label>협회<select name="org" required><option>KATA</option><option>KATO</option><option value="KTA">KTA 생활체육</option></select></label>
+        <label>대회명<input name="title" required maxlength="120"></label>
+        <label>경기 시작일<input name="start" type="date" required></label><label>경기 종료일<input name="end" type="date" required></label>
+        <label>부서 또는 대회 구분<input name="detail" maxlength="120"></label><label>경기 시작 시각 (선택)<input name="time" type="time"></label>
+        <label class="wide">경기 장소 (선택)<input name="location" maxlength="160"></label>
+        <label class="wide">해당 협회의 공식 일정 또는 요강 주소<input name="source" type="url" required maxlength="1024" placeholder="https://"></label>
+      </div>
+      <p class="editor-message" id="edit-message" role="status"></p>
+      <div class="editor-actions"><button type="button" id="hide-schedule" hidden>공개 달력에서 숨기기</button><button type="submit" class="ops-button">저장</button></div>
+    </form></dialog>
+    <section class="body-layout" aria-label="월별 대회">
+      <div class="month-pane">
+        <div class="month-nav"><h2 id="month-title"></h2>
+          <div class="month-controls"><button id="today" class="today" type="button">이번 달</button><button id="previous" aria-label="이전 달" type="button">←</button><button id="next" aria-label="다음 달" type="button">→</button></div>
+        </div>
+        <div class="filters" role="group" aria-label="협회별 일정 필터"><button data-org="all" aria-pressed="true">전체</button><button data-org="KATA" aria-pressed="false">KATA</button><button data-org="KATO" aria-pressed="false">KATO</button><button data-org="KTA" aria-pressed="false">KTA 생활체육</button></div>
+        <div class="weekdays" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+        <div class="days" id="days" role="group" aria-label="날짜 선택"></div>
+        <p class="footnote">날짜를 선택하면 해당 일정을 볼 수 있습니다. 대회 기간 중 부서별 경기일은 공식 요강을 확인해 주세요.</p>
+      </div>
+      <section class="agenda" aria-labelledby="agenda-title">
+        <div class="agenda-title"><div><p class="eyebrow">ORDER OF PLAY</p><h2 id="agenda-title">대회 목록</h2></div><button type="button" id="reset-day" hidden>한 달 전체</button></div>
+        <p class="agenda-status" id="agenda-status" aria-live="polite"></p>
+        <div id="entries"></div>
+      </section>
+    </section>
+    <aside class="sources"><div><p class="eyebrow">OFFICIAL SCHEDULES</p><h2>협회 공식 일정</h2><p>달력에는 TEGO 운영진이 공식 공지에서 확인한 주요 대회를 싣습니다. 추가 공지, 우천 연기, 참가 접수는 각 협회에서 확인하세요.</p></div>
+      <div class="source-links"><a target="_blank" rel="noopener noreferrer" href="https://kata-tennis.com/tournaments"><strong>KATA</strong><span>한국테니스진흥협회</span><i aria-hidden="true">↗</i></a><a target="_blank" rel="noopener noreferrer" href="https://kato.kr/openList"><strong>KATO</strong><span>한국테니스발전협의회</span><i aria-hidden="true">↗</i></a><a target="_blank" rel="noopener noreferrer" href="https://join.kortennis.or.kr/sportsForAll/sportsForAll.do"><strong>KTA</strong><span>대한테니스협회 생활체육</span><i aria-hidden="true">↗</i></a></div>
+    </aside>
+    <noscript><p>월별 달력은 자바스크립트를 사용합니다. 위 협회 링크에서 공식 일정을 확인할 수 있습니다.</p></noscript>
+  </main>
+  <footer class="rail"><a href="/">TEGO TENNIS CLUB</a><span>2016 — 2026</span></footer>
+</body></html>
