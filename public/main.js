@@ -92,7 +92,10 @@ feature.addEventListener('keydown', event => {
 feature.addEventListener('focusin', () => { focusWithin = true; schedule(); });
 feature.addEventListener('focusout', event => { if (!feature.contains(event.relatedTarget)) { focusWithin = false; schedule(); } });
 let touchStart;
-stage.addEventListener('touchstart', event => { if (event.touches.length === 1) touchStart = [event.touches[0].clientX, event.touches[0].clientY]; }, {passive:true});
+stage.addEventListener('touchstart', event => {
+  const finger = event.touches[0];
+  touchStart = event.touches.length === 1 ? [finger.clientX, finger.clientY] : undefined;
+}, {passive:true});
 stage.addEventListener('touchend', event => {
   if (!touchStart) return;
   const dx = event.changedTouches[0].clientX - touchStart[0], dy = event.changedTouches[0].clientY - touchStart[1];

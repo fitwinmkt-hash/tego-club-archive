@@ -63,9 +63,10 @@ export function mountGallery(root) {
   const zoomTools = element('div', 'pg-zoom');
   zoomTools.setAttribute('role','group');
   zoomTools.setAttribute('aria-label','격자 확대 및 축소');
-  const levels = [1, 2, 4, 8, 16];
+  const levels = [1, 2, 4, 8, 16, 32, 64];
+  const compact = matchMedia('(max-width: 640px), (max-height: 540px) and (orientation: landscape), (pointer: coarse)');
   let level = 0, selected = 0, items = [], tiles = [], layout;
-  let filters = new URLSearchParams(), request, detailedTiles;
+  let filters = new URLSearchParams(), request, detailedTiles, observedWidth;
   let atlas, atlasImage, atlasPromise, atlasUrl;
   const canvas = element('canvas', 'pg-atlas');
   canvas.setAttribute('aria-hidden', 'true');
@@ -121,7 +122,11 @@ export function mountGallery(root) {
   const more = button('+', () => changeZoom(level + 1));
   less.setAttribute('aria-label', '격자 축소');
   more.setAttribute('aria-label', '격자 확대');
-  const fit = button('전체 보기', () => changeZoom(0));
+  const fit = button('전체 보기', () => {
+    if (level === 0 && compact.matches) {
+      changeZoom(selectionLevel(), layout.cells[selected]);
+    } else changeZoom(0);
+  });
   const scaleLabel = element('output', 'pg-scale', '1×');
   scaleLabel.setAttribute('aria-label', '격자 배율');
   zoomTools.append(less, scaleLabel, more, fit);
@@ -257,11 +262,33 @@ export function mountGallery(root) {
     next.disabled = index === items.length - 1;
     if (!dialog.open) dialog.showModal();
   }
+  function fitWidth() {
+    return Math.min(viewport.clientWidth, viewport.clientHeight * layout.width / layout.height || viewport.clientWidth);
+  }
+  function selectionLevel() {
+    const cell = layout.cells[selected];
+    const side = fitWidth() / layout.width * Math.min(cell.w, cell.h);
+    const index = levels.findIndex(zoom => side * zoom >= 44);
+    return index < 0 ? levels.length - 1 : Math.max(1, index);
+  }
+  function maximumLevel() {
+    return compact.matches ? Math.max(levels.indexOf(16), selectionLevel()) : levels.indexOf(16);
+  }
   function updateSize() {
     if (!layout || viewport.hidden) return;
-    const ratio = layout.width / layout.height;
-    const fitWidth = viewport.clientWidth;
-    word.style.width = Math.min(fitWidth, viewport.clientHeight * ratio || fitWidth) * levels[level] + 'px';
+    const maximum = maximumLevel();
+    level = Math.min(level, maximum);
+    const width = fitWidth() * levels[level];
+    word.style.width = width + 'px';
+    scaleLabel.textContent = levels[level] + '×';
+    less.disabled = level === 0;
+    more.disabled = level === maximum;
+    fit.disabled = level === 0 && !compact.matches;
+    fit.textContent = level === 0 && compact.matches ? '사진 고르기' : '전체 보기';
+    if (observedWidth !== width) {
+      observedWidth = width;
+      observeDetails(width);
+    }
   }
   function showDetail(tile) {
     if (tile.dataset.detail) return;
@@ -274,40 +301,45 @@ export function mountGallery(root) {
     img.addEventListener('error', () => { delete tile.dataset.detail; }, {once:true});
     img.src = photoUrl(item, 'thumb');
   }
-  function observeDetails() {
+  function observeDetails(width) {
     detailedTiles?.disconnect();
     if (!('IntersectionObserver' in window)) return;
-    detailedTiles = new IntersectionObserver(entries => {
+    detailedTiles = new IntersectionObserver((entries, observer) => {
+      if (observer !== detailedTiles) return;
       for (const hit of entries) {
         if (!hit.isIntersecting) continue;
         showDetail(hit.target);
         detailedTiles.unobserve(hit.target);
       }
     }, {root:viewport});
+    const pixelsPerUnit = width / layout.width;
     for (const tile of tiles) {
       const index = Number(tile.dataset.index);
-      if (!tile.dataset.detail && (levels[level] >= 4 || !(hasSlot(items[index]) || items[index].mini))) detailedTiles.observe(tile);
+      const cell = layout.cells[index];
+      const largeEnough = Math.min(cell.w, cell.h) * pixelsPerUnit >= 24;
+      if (!tile.dataset.detail && (largeEnough || !(hasSlot(items[index]) || items[index].mini))) detailedTiles.observe(tile);
     }
   }
-  function changeZoom(target) {
+  function changeZoom(target, cell) {
     if (!layout) return;
     const v = viewport.getBoundingClientRect(), old = word.getBoundingClientRect();
-    const anchorX = old.width ? (v.left + viewport.clientWidth / 2 - old.left) / old.width : .5;
-    const anchorY = old.height ? (v.top + viewport.clientHeight / 2 - old.top) / old.height : .5;
-    level = Math.max(0, Math.min(levels.length - 1, target));
+    let anchorX = old.width ? (v.left + viewport.clientWidth / 2 - old.left) / old.width : .5;
+    let anchorY = old.height ? (v.top + viewport.clientHeight / 2 - old.top) / old.height : .5;
+    if (cell) {
+      anchorX = (cell.x + cell.w / 2) / layout.width;
+      anchorY = (cell.y + cell.h / 2) / layout.height;
+    }
+    level = Math.max(0, Math.min(maximumLevel(), target));
     hidePreview();
     viewport.classList.toggle('is-zoomed', level > 0);
-    scaleLabel.textContent = levels[level] + '×';
-    less.disabled = fit.disabled = level === 0;
-    more.disabled = level === levels.length - 1;
     updateSize();
     viewport.scrollLeft = word.offsetWidth * anchorX - viewport.clientWidth / 2;
     viewport.scrollTop = word.offsetHeight * anchorY - viewport.clientHeight / 2;
-    observeDetails();
   }
   function draw() {
     hidePreview();
     detailedTiles?.disconnect();
+    observedWidth = undefined;
     atlasImage = null;
     word.classList.remove('atlas-ready');
     word.replaceChildren();
@@ -422,6 +454,7 @@ export function mountGallery(root) {
   if (root.hasAttribute('data-gallery-filters')) tools.append(createFilters(nextFilters => {filters = nextFilters; load();}));
   root.append(tools, viewport, status, footer, preview, dialog);
   if ('ResizeObserver' in window) new ResizeObserver(updateSize).observe(viewport);
+  compact.addEventListener('change', updateSize);
   addEventListener('resize', () => {hidePreview(); updateSize();}, {passive:true});
   addEventListener('scroll', hidePreview, {passive:true, capture:true});
   load();

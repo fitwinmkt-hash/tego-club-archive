@@ -119,7 +119,20 @@ img.record-image, .record-image img {
 .record-people { color: var(--ink); }
 
 @media (max-width: 620px) {
-  .records-section { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-  .record-image { width: clamp(88px, 27vw, 150px); }
-  .records-index { margin-bottom: 1rem; }
+  .records-section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .records-index { gap: 0 .4rem; margin-bottom: 1rem; }
+  .records-index a { justify-content: center; min-width: 44px; }
+  .record-row { align-items: flex-start; gap: .85rem; }
+  .record-date time { display: inline-block; }
+  .record-image { width: clamp(88px, 28vw, 155px); }
+  .records-honours .record-image { aspect-ratio: 4 / 3; }
+  .records-honours .record-image img { object-fit: contain; }
+}
+
+@media (max-width: 530px) {
+  .records-videos .record-row { flex-direction: column; gap: .65rem; }
+  .records-videos .record-image { width: 100%; }
 }

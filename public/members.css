@@ -124,3 +124,25 @@ dialog.preview .dialog-actions {margin:0;padding:.65rem;background:var(--paper)}
   .mast { flex-direction: column; gap: .35rem; padding: .65rem 3%; }
   .mast nav { justify-content: center; gap: .25rem .8rem; }
 }
+
+@media (max-width: 760px) {
+  .field, .gate-main, .gate-side, .member-account { min-width: 0; }
+  .member-account { overflow-wrap: anywhere; }
+  .stack .field input, .stack .field select { width: 100%; }
+  .mini, .tab, .view-switch, .gate-side a { min-height: 44px; }
+  .gate-side a { align-items: center; }
+  .close { width: 44px; height: 44px; flex-basis: 44px; }
+}
+
+@media (max-width: 530px) {
+  .filter {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+  .filter .wide { grid-column: 1 / -1; }
+  .filter select { width: 100%; }
+  .paging { gap: .5rem; flex-wrap: wrap; }
+  .statusline { flex-wrap: wrap; }
+  dialog { padding: 1rem; }
+}

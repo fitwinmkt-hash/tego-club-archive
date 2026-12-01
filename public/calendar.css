@@ -8,3 +8,26 @@
   .nav { flex-direction: column; justify-content: center; gap: .3rem; padding-block: .65rem; }
   .nav nav { justify-content: center; gap: .25rem .8rem; }
 }
+
+@media (max-width: 830px) {
+  .body-layout { grid-template-columns: minmax(0, 1fr); }
+  .month-nav, .editor-actions { flex-wrap: wrap; }
+  .month-controls { margin-inline-start: auto; }
+  .month-controls button, .filters button, .agenda-title button,
+  .agenda summary, .event-bottom a, .event-bottom button, .empty button,
+  .ops-button, .editor-heading button, #hide-schedule { min-height: 44px; }
+  .month-controls button, .editor-heading button { min-width: 44px; }
+  .event-bottom a { display: inline-flex; align-items: center; }
+  .agenda summary { align-content: center; }
+  .agenda h2, .event h3, .event p { overflow-wrap: anywhere; }
+  .agenda-title button { flex-shrink: 0; }
+  .editor-fields label { min-width: 0; }
+  #schedule-dialog { max-height: 90dvh; }
+  #agenda-title { scroll-margin-block-start: .75rem; }
+}
+
+@media (max-width: 530px) {
+  .day { align-items: center; }
+  .dots { justify-content: center; padding-left: 0; }
+  .agenda { padding: 16px; }
+}
