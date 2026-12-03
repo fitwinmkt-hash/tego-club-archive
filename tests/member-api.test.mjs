@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { unlistedPhotoSources } from '../server/photo-curation.mjs';
-// The allowlist/curation regression uses a synthetic ID within this isolated test process.
+// The curation regression uses a synthetic source ID local to this test process.
 const hiddenFixtureSource = 'sha256:' + '0'.repeat(64);
 unlistedPhotoSources.push(hiddenFixtureSource);
 const {handleApi:sourceHandler} = await import('../server/api.mjs');
@@ -49,6 +49,7 @@ function memoryR2() {
   };
 }
 const origin = 'https://tego.example.test';
+const chairHeaders = {'oai-authenticated-user-id':'chair','oai-authenticated-user-email':'chair@example.test'};
 const tinyPNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVQI12P4/x8AAwMCAO+n22cAAAAASUVORK5CYII=', 'base64');
 function photo(source, date = '2026-03-11') {
   const f = new FormData();
@@ -61,7 +62,7 @@ function photo(source, date = '2026-03-11') {
 
 test('archive curation applies before pagination and file reads without removing stored originals',async()=>{
   const env={DB:memoryD1(),PHOTOS:memoryR2(),AUTH_ORIGIN:origin,ADMIN_EMAIL:'chair@example.test'};
-  const get=(path,method='GET',headers={})=>sourceHandler(new Request(origin+path,{method,headers}),env);
+  const get=(path,method='GET',headers=chairHeaders)=>sourceHandler(new Request(origin+path,{method,headers}),env);
   const hiddenSource=hiddenFixtureSource;
   assert.match(hiddenSource || '',/^sha256:[a-f0-9]{64}$/);
   const add=env.DB.prepare("INSERT INTO photos(id,source_id,title,date,category,owner_name,file_key,file_type,thumb_key,thumb_type) VALUES(?,?,'물통 옆 단체사진',?,'일상','TEGO','original','image/png','thumb','image/png')");
@@ -94,37 +95,70 @@ test('archive curation applies before pagination and file reads without removing
   const expanded = await (await get(query+'&pageSize=72')).json();
   assert.equal(expanded.pageSize,72);
   assert.equal(expanded.items.length,expanded.total);
-  const chair={'oai-authenticated-user-id':'chair','oai-authenticated-user-email':env.ADMIN_EMAIL};
-  assert.deepEqual(await (await get('/api/import/status','GET',chair)).json(),{total:1,originals:1,results:0});
+  assert.deepEqual(await (await get('/api/import/status','GET',chairHeaders)).json(),{total:1,originals:1,results:0});
   assert.equal((await env.DB.prepare("SELECT deleted FROM photos WHERE id=?").bind(hiddenId).first()).deleted,0);
   assert.equal(env.PHOTOS.size(),2);
 });
 
 test('the compact gallery validates the current list and sends only live preview slots', async()=>{
-  const env = {DB:memoryD1(), AUTH_ORIGIN:origin};
-  const get = (path, headers={}) => sourceHandler(new Request(origin+path,{headers}),env);
+  const env = {DB:memoryD1(), AUTH_ORIGIN:origin, ADMIN_EMAIL:'chair@example.test'};
+  const get = (path, headers=chairHeaders) => sourceHandler(new Request(origin+path,{headers}),env);
   const add = env.DB.prepare("INSERT INTO photos(id,source_id,title,date,category,owner_name,file_key,file_type) VALUES(?,?,'클럽','2026-11-30','일상','TEGO','original','image/webp')");
   const id = crypto.randomUUID(), memberId = crypto.randomUUID();
   await add.bind(id,'test-import').run();
   await add.bind(memberId,null).run();
   await add.bind(crypto.randomUUID(),hiddenFixtureSource).run();
   const path = '/api/photos/mosaic?format=atlas';
+  const overview = await (await get('/api/photos/overview',{})).json();
+  assert.deepEqual(Object.keys(overview).sort(),['colors','total']);
+  assert.equal(overview.total,2);
+  assert.equal(Buffer.from(overview.colors,'base64').length,3 * overview.total);
+  assert.deepEqual(await (await get('/api/photos/overview?year=2019&q=private',{})).json(),overview);
   const response = await get(path);
+  assert.match(response.headers.get('cache-control'),/private.*no-store/);
   const data = await response.json();
   assert.deepEqual(data.items.sort((a,b)=>a.id.localeCompare(b.id)),
     [{id,title:'클럽'},{id:memberId,title:'클럽'}].sort((a,b)=>a.id.localeCompare(b.id)));
-  assert.equal((await get(path+'&mine=1')).status,401);
+  assert.equal((await get(path+'&mine=1',{})).status,401);
   assert.equal((await (await get(path+'&year=2019')).json()).items.length,0);
-  const manifestTag = {'If-None-Match':response.headers.get('etag')};
+  const manifestTag = {...chairHeaders,'If-None-Match':response.headers.get('etag')};
   assert.equal((await get(path,manifestTag)).status,304);
+  assert.equal((await get(path,{'If-None-Match':response.headers.get('etag')})).status,401);
   const image = await get(data.atlas.url);
   assert.equal(image.status,204);
+  assert.match(image.headers.get('cache-control'),/private.*no-store/);
+  assert.equal((await get(data.atlas.url,{'If-None-Match':'*'})).status,401);
   await env.DB.prepare('UPDATE photos SET deleted=1 WHERE id=?').bind(id).run();
+  const revised = await (await get('/api/photos/overview',{})).json();
+  assert.equal(revised.total,1);
+  assert.equal(Buffer.from(revised.colors,'base64').length,3);
   assert.deepEqual((await (await get(path,manifestTag)).json()).items,[{id:memberId,title:'클럽'}]);
   assert.equal((await get(data.atlas.url)).status,204);
 });
 
-test('a public launch photo link works before the first listing',async()=>{
+test('sign-in alone cannot unlock any detailed photo feed or file', async()=>{
+  const env = {DB:memoryD1(), AUTH_ORIGIN:origin};
+  const id = crypto.randomUUID();
+  for (const status of ['pending','revoked']) {
+    await env.DB.prepare('INSERT INTO members(id,name,status) VALUES(?,?,?)').bind(status,'회원',status).run();
+  }
+  for (const [actor,expected] of [['',401],['not-enrolled',403],['pending',403],['revoked',403]]) {
+    const headers = {'If-None-Match':'*'};
+    if (actor) headers['oai-authenticated-user-id'] = actor;
+    for (const path of ['/api/photos','/api/photos/mosaic','/api/photos/mosaic?format=atlas',
+      '/api/photos/mosaic-atlas','/api/photos/'+id+'/file','/api/photos/'+id+'/thumb']) {
+      const methods = path.endsWith('/file') || path.endsWith('/thumb') || path.endsWith('-atlas') ? ['GET','HEAD'] : ['GET'];
+      for (const method of methods) {
+        const response = await handleApi(new Request(origin+path,{method,headers}),env);
+        assert.equal(response.status,expected,actor+' '+method+' '+path);
+        assert.match(response.headers.get('cache-control'),/private.*no-store/);
+        assert.doesNotMatch(response.headers.get('content-type') || '',/^image\//);
+      }
+    }
+  }
+});
+
+test('an approved member can open a launch photo directly before the first listing',async()=>{
   const id=crypto.randomUUID();
   const version='tego-2026-11-29-v1';
   const bytes=Buffer.from('preview image bytes');
@@ -136,8 +170,9 @@ test('a public launch photo link works before the first listing',async()=>{
   const cipher=createCipheriv('aes-256-gcm',key,nonce);
   cipher.setAAD(Buffer.from(version));
   const encrypted=Buffer.concat([nonce,cipher.update(Buffer.concat([size,manifest,bytes])),cipher.final(),cipher.getAuthTag()]);
-  const env={DB:memoryD1(),AUTH_ORIGIN:origin,__LAUNCH_CIPHER:encrypted.toString('base64'),TEGO_LAUNCH_KEY:key.toString('base64')};
-  const get=path=>sourceHandler(new Request(origin+path),env);
+  const env={DB:memoryD1(),AUTH_ORIGIN:origin,ADMIN_EMAIL:'chair@example.test',__LAUNCH_CIPHER:encrypted.toString('base64'),TEGO_LAUNCH_KEY:key.toString('base64')};
+  const get=(path,headers=chairHeaders)=>sourceHandler(new Request(origin+path,{headers}),env);
+  assert.equal((await get('/api/photos/'+id+'/file',{})).status,401);
   const image=await get('/api/photos/'+id+'/file');
   assert.equal(image.status,200);
   assert.deepEqual(Buffer.from(await image.arrayBuffer()),bytes);
@@ -171,16 +206,16 @@ test('private member workflows and archive import',async()=>{
     assert.equal(response.status,expected,JSON.stringify({path,data})); return data;
   };
   assert.equal((await send('/api/me')).status,'anonymous');
-  assert.equal((await send('/api/photos')).total,0);
+  await send('/api/photos',{},401);
   await send('/api/photos?mine=1',{},401);
-  await send('/api/photos?pageSize=73',{},400);
+  await send('/api/photos?pageSize=73',{actor:'chair'},400);
   await send('/api/photos',{method:'POST',data:photo()},401);
   await send('/api/results',{},401);
   assert.equal((await send('/api/me',{actor:'chair',host:'https://untrusted.example.test'})).status,'anonymous');
   assert.equal((await send('/api/me',{actor:'chair'})).admin,true);
   assert.equal((await send('/api/me',{actor:'impersonator',pretendEmail:'chair@example.test.attacker.test'})).admin,false);
   assert.equal((await send('/api/membership',{actor:'new',method:'POST',data:{name:'회원'}})).status,'pending');
-  assert.equal((await send('/api/photos',{actor:'new'})).total,0);
+  await send('/api/photos',{actor:'new'},403);
   await send('/api/photos',{actor:'new',method:'POST',data:photo()},403);
   await send('/api/admin/members',{actor:'new'},403);
   await send('/api/admin/members/new',{actor:'chair',method:'POST',reqOrigin:'https://untrusted.example.test',data:{status:'approved'}},403);
@@ -207,21 +242,34 @@ test('private member workflows and archive import',async()=>{
   assert.equal(raw.headers.get('Content-Type'),'image/png');
   assert.match(raw.headers.get('Cache-Control'),/no-store/);
   assert.deepEqual(Buffer.from(await raw.arrayBuffer()),tinyPNG);
-  const publicItem=(await send('/api/photos')).items[0];
-  assert.deepEqual(Object.keys(publicItem).sort(),['id','title','date','category','previewOnly','fileUrl','thumbUrl'].sort());
-  assert.equal((await send('/api/photos?q='+encodeURIComponent('회원'))).total,0);
+  await send('/api/photos?q='+encodeURIComponent('회원'),{},401);
   assert.equal((await send('/api/photos?q='+encodeURIComponent('회원'),{actor:'new'})).total,1);
-  for (const path of [publicItem.fileUrl,publicItem.thumbUrl]) {
-    const guest=await request(path);
-    assert.equal(guest.status,200);
-    assert.deepEqual(Buffer.from(await guest.arrayBuffer()),tinyPNG);
-    const head=await request(path,{method:'HEAD'});
-    assert.equal(head.status,200);
-    assert.equal(await head.text(),'');
-    assert.equal(Number(head.headers.get('Content-Length')),tinyPNG.length);
+  for (const path of [item.fileUrl,item.thumbUrl]) {
+    for (const method of ['GET','HEAD']) {
+      const guest = await request(path,{method});
+      assert.equal(guest.status,401);
+      assert.match(guest.headers.get('Cache-Control'),/private.*no-store/);
+      const response = await request(path,{actor:'other',method});
+      assert.equal(response.status,200);
+      assert.match(response.headers.get('Cache-Control'),/private.*no-store/);
+      assert.equal(Number(response.headers.get('Content-Length')),tinyPNG.length);
+      if (method === 'HEAD') assert.equal(await response.text(),'');
+      else assert.deepEqual(Buffer.from(await response.arrayBuffer()),tinyPNG);
+    }
   }
+  const awardThumb = '/api/honours/photos/'+upload.id+'/thumb';
+  assert.equal((await request(awardThumb)).status,404);
   const attach = {actor:'new',method:'POST',data:{...data,memberNames:'김가람 · 이서준',photoId:upload.id}};
   const decorated = await send('/api/results',attach,201);
+  const awardImage = await request(awardThumb);
+  assert.equal(awardImage.status,200);
+  assert.deepEqual(Buffer.from(await awardImage.arrayBuffer()),tinyPNG);
+  // A member can attach a photo whose original is the only remaining rendition.
+  const preview = await env.DB.prepare('SELECT thumb_key FROM photos WHERE id=?').bind(upload.id).first();
+  await env.DB.prepare('UPDATE photos SET thumb_key=NULL WHERE id=?').bind(upload.id).run();
+  assert.equal((await request(awardThumb)).status,404);
+  assert.equal((await request(item.fileUrl,{actor:'new'})).status,200);
+  await env.DB.prepare('UPDATE photos SET thumb_key=? WHERE id=?').bind(preview.thumb_key,upload.id).run();
   const lookup = async () => (await send('/api/results?q='+encodeURIComponent('이서준'),{actor:'new'})).items;
   assert.equal((await lookup())[0].memberNames,'김가람, 이서준');
   assert.equal((await lookup())[0].photoId,upload.id);
@@ -237,6 +285,7 @@ test('private member workflows and archive import',async()=>{
   await send('/api/results/'+decorated.id,{...changes,data:{...data,photoId:excludedId}},400);
   assert.equal((await lookup())[0].photoId,upload.id);
   await send('/api/results/'+decorated.id,{...changes,data:{...data,memberNames:'박영희',photoId:null}});
+  assert.equal((await request(awardThumb)).status,404);
   assert.deepEqual(await lookup(),[]);
   const fromNew = await send('/api/results?q='+encodeURIComponent('박영희'),{actor:'new'});
   assert.equal(fromNew.items[0].photoId,null);
@@ -250,9 +299,10 @@ test('private member workflows and archive import',async()=>{
   await send('/api/photos/'+upload.id,{method:'DELETE'},401);
   await send('/api/photos/'+upload.id,{actor:'other',method:'DELETE'},403);
   await send('/api/photos/'+upload.id,{actor:'new',method:'DELETE'});
+  assert.equal((await request(awardThumb)).status,404);
   await send(item.fileUrl,{actor:'new'},404);
-  await send(item.fileUrl,{},404);
-  assert.equal((await send('/api/photos')).total,0);
+  await send(item.fileUrl,{},401);
+  assert.equal((await send('/api/photos',{actor:'new'})).total,0);
   assert.equal((await send('/api/results?q='+encodeURIComponent('박영희'),{actor:'new'})).items[0].photoId,null);
   await send('/api/results',{...attach,data:{...attach.data,photoId:upload.id}},400);
   await send('/api/results/'+decorated.id,{actor:'new',method:'DELETE'});
@@ -282,7 +332,7 @@ test('private member workflows and archive import',async()=>{
   await send('/api/results/'+linked.id,{actor:'chair',method:'PATCH',data:{...data,youtube:''}});
   assert.equal((await send('/api/import/result',{...importOpts,data:{...rollup,youtube:data.youtube}})).upgraded,undefined);
   assert.equal((await send('/api/results?withVideo=1',{actor:'new'})).total,0);
-  assert.equal((await send('/api/photos',{bearer:env.IMPORT_TOKEN})).items[0].ownerName,undefined);
+  await send('/api/photos',{bearer:env.IMPORT_TOKEN},401);
   await send('/api/admin/members',{bearer:env.IMPORT_TOKEN},401);
   const bad=photo(); bad.set('file',new Blob(['<script>attack</script>'],{type:'image/png'}),'injected.png');
   await send('/api/photos',{actor:'new',method:'POST',data:bad},415);
@@ -298,7 +348,7 @@ test('private member workflows and archive import',async()=>{
   await send('/api/photos/'+starterId,{actor:'chair',method:'DELETE'});
   assert.equal((await send('/api/import/photo',{...importOpts,data:photo('preview','2020')})).created,false);
   await send('/api/admin/members/new',{actor:'chair',method:'POST',data:{status:'revoked'}});
-  assert.equal((await request('/api/photos/'+archived.id+'/file',{actor:'new'})).status,200);
+  assert.equal((await request('/api/photos/'+archived.id+'/file',{actor:'new'})).status,403);
   await send('/api/photos?q=archive&mine=1',{actor:'new'},403);
   await send('/api/photos/'+archived.id,{actor:'new',method:'DELETE'},403);
   await send('/api/results',{actor:'new'},403);

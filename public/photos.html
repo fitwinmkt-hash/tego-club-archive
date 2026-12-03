@@ -7,12 +7,10 @@
   <meta name="description" content="TEGO 회원들이 코트에서 함께한 순간과 대회 사진을 모았습니다.">
   <title>사진 보관함 · TEGO Tennis Club</title>
   <link rel="icon" href="/assets/tego-shield.webp" type="image/webp">
-  <link rel="preload" href="/api/photos/mosaic?format=atlas" as="fetch" crossorigin="anonymous">
-  <link rel="preload" href="/api/photos/mosaic-atlas" as="image">
   <link rel="modulepreload" href="/tego-mosaic.js?v=12">
   <link rel="stylesheet" href="/styles.css?v=21">
-  <link rel="stylesheet" href="/photo-gallery.css?v=21">
-  <script type="module" src="/photo-gallery.js?v=21"></script>
+  <link rel="stylesheet" href="/photo-gallery.css?v=22">
+  <script type="module" src="/photo-gallery.js?v=22"></script>
 </head>
 <body>
   <a class="skip" href="#content">본문 바로가기</a>
@@ -30,9 +28,14 @@
   <main class="wrap photo-archive" id="content">
     <div class="archive-heading">
       <h1>사진 보관함</h1>
-      <a href="/members?manage=1">회원 사진 관리</a>
+      <a data-gallery-account href="/signin-with-chatgpt?return_to=%2Fphotos" target="_top">회원 로그인</a>
     </div>
-    <div data-photo-gallery data-gallery-filters></div>
+    <div data-photo-gallery data-gallery-filters>
+      <div class="pg-public">
+        <canvas class="pg-overview" width="1490" height="290" role="img" aria-label="TEGO 사진 격자"></canvas>
+        <p class="pg-public-note" role="status">사진은 승인된 회원이 로그인한 후 볼 수 있습니다.</p>
+      </div>
+    </div>
     <noscript><p>사진을 보려면 자바스크립트를 켜 주세요.</p></noscript>
   </main>
 </body>

@@ -38,6 +38,7 @@ test('published bundle serves public pages and protects member operations and ba
       assert.match(html,/data-photo-gallery\b/);
       assert.match(html,/src="\/photo-gallery\.js/);
       assert.match(html,/href="\/photo-gallery\.css/);
+      assert.doesNotMatch(html,/<(?:link|img)[^>]+(?:href|src)="\/api\/photos\/(?:mosaic|[\da-f-]{36}\/)/);
     }
     assert.equal(page.headers.get('X-Content-Type-Options'),'nosniff');
   }

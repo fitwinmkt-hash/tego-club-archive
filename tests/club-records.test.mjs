@@ -64,7 +64,8 @@ test('member results are visible anonymously without account information and fol
   const withPhoto={...memberRow,placing:'우승',member_names:'회원가,회원나',visible_photo_id:'12345678-aaaa-bbbb-cccc-111111111111'};
   const newHtml=renderClubRecords(shell,'honours',[withPhoto]);
   assert.match(newHtml,/회원가 · 회원나/);
-  assert.match(newHtml,/12345678-aaaa-bbbb-cccc-111111111111\/file/);
+  assert.match(newHtml,/src="\/api\/honours\/photos\/12345678-aaaa-bbbb-cccc-111111111111\/thumb"/);
+  assert.doesNotMatch(newHtml,/["']\/api\/photos\//);
   const rendered=renderClubRecords(shell,'videos',[memberRow,{...memberRow}]);
   assert.equal((rendered.match(/src="https:\/\/i\.ytimg\.com\/vi\/AAAAAAAAAAA/g)||[]).length,1);
   assert.equal(await serveClubRecords(shell,'honours',{DB:{prepare(){throw new Error('offline');}}}),renderClubRecords(shell,'honours'));

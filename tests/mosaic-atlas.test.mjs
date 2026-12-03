@@ -49,7 +49,7 @@ test('an installation without an archive has no atlas slots or thumbnail body', 
   }
 });
 
-test('the overview revalidates against live photos and removes the actual pixels of hidden slots', async () => {
+test('the member atlas revalidates against live photos and removes the actual pixels of hidden slots', async () => {
   const {mosaicSlotFor, serveMosaicAtlas} = createMosaicAtlas(previews, mosaicAtlasData);
   assert.equal(mosaicSlotFor(sources[0]), 0);
   assert.equal(mosaicSlotFor(sources.at(-1)), sources.length - 1);
@@ -58,7 +58,7 @@ test('the overview revalidates against live photos and removes the actual pixels
 
   const full = await serveMosaicAtlas(atlasRequest(), sources);
   const fullTag = full.headers.get('ETag');
-  assert.equal(full.headers.get('Cache-Control'), 'private, no-cache');
+  assert.match(full.headers.get('Cache-Control'), /private.*no-store/);
   assert.equal(full.headers.get('Content-Type'), 'image/webp');
   assert.deepEqual(Buffer.from(await full.arrayBuffer()), Buffer.from(mosaicAtlasData.webp,'base64'));
   const cached = await serveMosaicAtlas(atlasRequest('W/' + fullTag), [...sources].reverse());
@@ -96,4 +96,12 @@ test('the overview revalidates against live photos and removes the actual pixels
   assert.equal(restored.status, 200);
   assert.equal(restored.headers.get('ETag'), fullTag);
   assert.equal(restored.body, null);
+});
+
+test('the public overview returns only one averaged RGB triple for each visible tile', async () => {
+  const {mosaicOverview} = createMosaicAtlas(previews, mosaicAtlasData);
+  const result = await mosaicOverview([sources[1], 'uploaded-photo', sources[0]]);
+  assert.deepEqual(Object.keys(result).sort(), ['colors', 'total']);
+  assert.equal(result.total, 3);
+  assert.deepEqual([...Buffer.from(result.colors,'base64')], [102,102,102,69,103,84,51,51,51]);
 });

@@ -1,8 +1,9 @@
 import { ensureLaunchSeed, readLaunchObject } from './launch.mjs';
 import { unlistedPhotoSources } from './photo-curation.mjs';
 import { mosaicPreviews } from './mosaic-previews.mjs';
-import { mosaicSlotFor, serveMosaicAtlas } from './mosaic-atlas.mjs';
+import { mosaicOverview, mosaicSlotFor, serveMosaicAtlas } from './mosaic-atlas.mjs';
 import { mosaicAtlasData } from './mosaic-atlas-data.mjs';
+import { isPublicHonoursPhoto } from './club-records.mjs';
 
 const PRIVATE_HEADERS = {
   "Cache-Control": "private, no-store",
@@ -220,7 +221,7 @@ export async function mosaicResponse(request, items) {
   const body = JSON.stringify({items, atlas:mosaicAtlasInfo});
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)));
   const etag = '"' + Array.from(digest, byte => byte.toString(16).padStart(2,'0')).join('') + '"';
-  const headers = {...PRIVATE_HEADERS, 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'private, no-cache', ETag:etag};
+  const headers = {...PRIVATE_HEADERS, 'Content-Type':'application/json; charset=utf-8', ETag:etag};
   const tags = request.headers.get('If-None-Match')?.split(',').map(tag=>tag.trim().replace(/^W\//,''));
   if (tags?.includes(etag) || tags?.includes('*')) return new Response(null,{status:304,headers});
   return new Response(body,{headers});
@@ -317,7 +318,7 @@ async function addPhoto(request,env,who,imported) {
   if (!present) fail(503,"저장 상태를 확인할 수 없습니다. 다시 시도해 주세요.");
   return json({id:present.id,created:false});
 }
-async function photoFile(env,id,preview,head) {
+async function photoFile(env,id,kind,head) {
   const lookup = db(env).prepare("SELECT file_key,file_type,thumb_key,thumb_type FROM photos WHERE id=? AND "+listedPhoto)
     .bind(id,unlistedSourceJson);
   let row = await lookup.first();
@@ -327,7 +328,13 @@ async function photoFile(env,id,preview,head) {
     row = await lookup.first();
   }
   if (!row) fail(404,"사진을 찾을 수 없습니다.");
-  const useThumb = preview && row.thumb_key;
+  if (kind === "honours") {
+    // A gallery thumbnail may fall back to the original for a member. Public
+    // awards use a dedicated thumbnail or the explicitly stored launch preview.
+    const hasPreview = row.thumb_key || row.file_key.startsWith("launch-preview/");
+    if (!hasPreview || !await isPublicHonoursPhoto(db(env),id)) fail(404,"입상 사진을 찾을 수 없습니다.");
+  }
+  const useThumb = kind !== "file" && row.thumb_key;
   const key = useThumb ? row.thumb_key : row.file_key;
   const type = useThumb ? row.thumb_type : row.file_type;
   const object = key.startsWith("launch-preview/")
@@ -460,24 +467,17 @@ async function dispatch(request,env) {
   const url = new URL(request.url), path = url.pathname, method = request.method;
   if (path.startsWith("/api/import/")) return importRoute(request,env,path);
   if (!["GET","HEAD"].includes(method)) sameOrigin(request);
-  const file = /^\/api\/photos\/([a-f\d-]{36})\/(file|thumb)$/.exec(path);
-  if (file && (method === "GET" || method === "HEAD")) return photoFile(env,file[1],file[2]==="thumb",method==="HEAD");
-  if (path === "/api/photos/mosaic-atlas" && (method === "GET" || method === "HEAD")) {
+  const read = method === "GET" || method === "HEAD";
+  if (read && path === "/api/photos/overview") {
     await ensureLaunchSeed(env);
-    const {results} = await db(env).prepare("SELECT source_id FROM photos WHERE source_id IS NOT NULL AND "+listedPhoto)
+    const {results} = await db(env).prepare("SELECT source_id FROM photos WHERE "+listedPhoto+" ORDER BY date DESC,id DESC")
       .bind(unlistedSourceJson).all();
-    return serveMosaicAtlas(request,results.map(row=>row.source_id));
+    return json(await mosaicOverview(results.map(row=>row.source_id)));
   }
+  const award = /^\/api\/honours\/photos\/([a-f\d-]{36})\/thumb$/.exec(path);
+  if (read && award) return photoFile(env,award[1],"honours",method==="HEAD");
   const who = await member(request,env);
   if (path === "/api/me" && method === "GET") return json(who);
-  if (path === "/api/photos/mosaic" && method === "GET") {
-    await ensureLaunchSeed(env);
-    return listMosaic(request,env,url,who);
-  }
-  if (path === "/api/photos" && method === "GET") {
-    await ensureLaunchSeed(env);
-    return listRecords(env,url,who,true);
-  }
   requireSigned(who);
   const database = db(env);
   if (path === "/api/membership" && method === "POST") {
@@ -487,6 +487,18 @@ async function dispatch(request,env) {
     return json(await member(request,env));
   }
   requireMember(who);
+  const file = /^\/api\/photos\/([a-f\d-]{36})\/(file|thumb)$/.exec(path);
+  if (read && file) return photoFile(env,file[1],file[2],method==="HEAD");
+  if (read && path === "/api/photos/mosaic-atlas") {
+    await ensureLaunchSeed(env);
+    const {results} = await database.prepare("SELECT source_id FROM photos WHERE source_id IS NOT NULL AND "+listedPhoto)
+      .bind(unlistedSourceJson).all();
+    return serveMosaicAtlas(request,results.map(row=>row.source_id));
+  }
+  if (read && (path === "/api/photos/mosaic" || path === "/api/photos")) {
+    await ensureLaunchSeed(env);
+    return path === "/api/photos/mosaic" ? listMosaic(request,env,url,who) : listRecords(env,url,who,true);
+  }
   if (path === "/api/admin/members" && method === "GET") {
     requireAdmin(who);
     const list = await database.prepare("SELECT id,name,email,status,created_at AS createdAt FROM members ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,created_at DESC,id").all();
@@ -525,9 +537,11 @@ async function dispatch(request,env) {
   fail(404,"경로를 찾을 수 없습니다.");
 }
 export async function handleApi(request,env) {
-  try { return await dispatch(request,env); }
+  let response;
+  try { response = await dispatch(request,env); }
   catch(error) {
-    if (error instanceof ApiError) return json({error:error.message},error.status);
-    return json({error:"저장소에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."},503);
+    response = error instanceof ApiError ? json({error:error.message},error.status)
+      : json({error:"저장소에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."},503);
   }
+  return request.method === "HEAD" && response.body ? new Response(null,response) : response;
 }

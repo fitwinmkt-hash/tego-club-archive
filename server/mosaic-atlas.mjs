@@ -6,6 +6,36 @@ function atlasBytes(base64) {
   return Uint8Array.from(atob(base64), character => character.charCodeAt(0));
 }
 
+async function indexedAtlasPixels(atlasData) {
+  const {columns, rows, tileSize, pixels} = atlasData;
+  const stream = new Blob([atlasBytes(pixels)]).stream().pipeThrough(new DecompressionStream('deflate'));
+  const original = new Uint8Array(await new Response(stream).arrayBuffer());
+  if (original.length !== columns * rows * tileSize * tileSize) throw new Error('Unexpected mosaic atlas dimensions');
+  return original;
+}
+
+async function averageSlotColors(atlasData, slotCount) {
+  const colors = new Uint8Array(slotCount * 3);
+  if (!colors.length) return colors;
+  const {columns, tileSize, palette} = atlasData;
+  const pixels = await indexedAtlasPixels(atlasData);
+  const rgb = atlasBytes(palette);
+  for (let slot = 0; slot < slotCount; slot++) {
+    const left = (slot % columns) * tileSize;
+    const top = Math.floor(slot / columns) * tileSize;
+    const sum = [0, 0, 0];
+    for (let y = top; y < top + tileSize; y++) {
+      const row = y * columns * tileSize;
+      for (let x = left; x < left + tileSize; x++) {
+        const index = 3 * pixels[row + x];
+        for (let c = 0; c < 3; c++) sum[c] += rgb[index + c];
+      }
+    }
+    colors.set(sum.map(value => Math.round(value / (tileSize * tileSize))), slot * 3);
+  }
+  return colors;
+}
+
 const atlasCrcTable = Uint32Array.from({length:256}, (_, index) => {
   let crc = index;
   for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
@@ -27,11 +57,9 @@ function atlasPngChunk(name, data) {
 }
 
 async function maskedAtlasPng(visible, atlasData, slotCount) {
-  const {columns, rows, tileSize, pixels, palette} = atlasData;
+  const {columns, rows, tileSize, palette} = atlasData;
   const width = columns * tileSize, height = rows * tileSize;
-  const pixelStream = new Blob([atlasBytes(pixels)]).stream().pipeThrough(new DecompressionStream('deflate'));
-  const original = new Uint8Array(await new Response(pixelStream).arrayBuffer());
-  if (original.length !== width * height) throw new Error('Unexpected mosaic atlas dimensions');
+  const original = await indexedAtlasPixels(atlasData);
 
   // Every row begins with PNG filter 0. Only currently listed tiles are copied.
   // Unused and removed slots share one solid color, palette entry 0.
@@ -68,12 +96,29 @@ export function createMosaicAtlas(previews, atlasData) {
     return mosaicSlotMap.get(sourceId);
   }
 
+  let overviewPalette;
+  async function mosaicOverview(visibleSources) {
+    // Only one color per listed photo leaves the server. No album identifiers or
+    // spatial information from an individual photo are part of the public view.
+    overviewPalette ??= averageSlotColors(atlasData, mosaicSlotMap.size).catch(error => { overviewPalette = undefined; throw error; });
+    const palette = await overviewPalette;
+    const rgb = new Uint8Array(visibleSources.length * 3);
+    for (const [index, source] of visibleSources.entries()) {
+      const slot = mosaicSlotFor(source);
+      rgb.set(slot === undefined ? [69, 103, 84] : palette.subarray(slot * 3, slot * 3 + 3), index * 3);
+    }
+    let binary = '';
+    for (let i = 0; i < rgb.length; i += 4096) binary += String.fromCharCode(...rgb.subarray(i, i + 4096));
+    return {total:visibleSources.length, colors:btoa(binary)};
+  }
+
+
   let atlasCompleteImage;
   let atlasMaskedImage;
   let atlasMaskedTag;
   async function serveMosaicAtlas(request, visibleSources) {
     if (mosaicSlotMap.size === 0) {
-      return new Response(null, {status:204, headers:{'Cache-Control':'private, no-cache'}});
+      return new Response(null, {status:204, headers:{'Cache-Control':'private, no-store','Vary':'Cookie, Authorization'}});
     }
     const visible = new Uint8Array(Math.ceil(mosaicSlotMap.size / 8));
     let count = 0;
@@ -95,7 +140,8 @@ export function createMosaicAtlas(previews, atlasData) {
     const etag = '"' + atlasData.version + '-' + visibilityTag + '"';
     const headers = {
       'Content-Type': complete ? 'image/webp' : 'image/png',
-      'Cache-Control': 'private, no-cache',
+      'Cache-Control': 'private, no-store',
+      'Vary': 'Cookie, Authorization',
       'ETag': etag,
       'Cross-Origin-Resource-Policy': 'same-origin',
       'X-Content-Type-Options': 'nosniff'
@@ -120,9 +166,10 @@ export function createMosaicAtlas(previews, atlasData) {
     }
     return new Response(await atlasMaskedImage, {headers});
   }
-  return {mosaicSlotFor, serveMosaicAtlas};
+  return {mosaicSlotFor, serveMosaicAtlas, mosaicOverview};
 }
 
 const galleryAtlas = createMosaicAtlas(mosaicPreviews, mosaicAtlasData);
+export const mosaicOverview = galleryAtlas.mosaicOverview;
 export const mosaicSlotFor = galleryAtlas.mosaicSlotFor;
 export const serveMosaicAtlas = galleryAtlas.serveMosaicAtlas;

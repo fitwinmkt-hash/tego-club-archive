@@ -78,8 +78,8 @@ export function publicRecordRows(kind, live=[]) {
 }
 
 function awardMarkup(row) {
-  const photo = /^[\da-f-]{36}$/i.test(row.photoId || '') ? '/api/photos/'+row.photoId : '';
-  const image = photo ? '<a class="record-image" href="'+photo+'/file" aria-label="'+recordEscape(row.event)+' 사진 크게 보기"><img loading="lazy" width="320" height="220" src="'+photo+'/thumb" alt=""></a>' : '';
+  const photo = /^[\da-f-]{36}$/i.test(row.photoId || '') ? '/api/honours/photos/'+row.photoId+'/thumb' : '';
+  const image = photo ? '<a class="record-image" href="'+photo+'" aria-label="'+recordEscape(row.event)+' 입상 사진 보기"><img loading="lazy" width="320" height="220" src="'+photo+'" alt=""></a>' : '';
   let when = dateMarkup(row.date);
   if (dateParts(row.startDate).length===3 && dateParts(row.endDate).length===3) {
     when = dateMarkup(row.startDate)+' ~ '+dateMarkup(row.endDate);
@@ -119,18 +119,34 @@ export function renderClubRecords(template,kind,live=[],withdrawn=new Set()) {
   return template.replace('<!--CLUB_RECORDS-->',()=>heading+nav+sections);
 }
 
+async function liveClubRecords(database, photoId) {
+  const query = 'SELECT r.source_id,r.title,r.date,r.category,r.placing,r.youtube,r.edited,r.deleted,r.member_names, '+
+    'p.id AS visible_photo_id,p.source_id AS photo_source_id FROM results r '+
+    'LEFT JOIN photos p ON r.photo_id=p.id AND p.deleted=0';
+  let stmt;
+  if (photoId) {
+    // Include edits/removals of archive awards originally showing this photo,
+    // plus live awards that now point at it.
+    const seedIds = archiveAwards.filter(row=>row.photoId===photoId && row.sourceId).map(row=>row.sourceId);
+    stmt = database.prepare(query+' WHERE r.photo_id=? OR r.source_id IN (SELECT value FROM json_each(?))')
+      .bind(photoId,JSON.stringify(seedIds));
+  } else stmt = database.prepare(query);
+  const {results} = await stmt.all();
+  const excluded = new Set(unlistedPhotoSources);
+  return results.map(row => excluded.has(row.photo_source_id) ? {...row,visible_photo_id:null} : row);
+}
+
+export async function isPublicHonoursPhoto(database,photoId) {
+  const live = await liveClubRecords(database,photoId);
+  return publicRecordRows('honours',live).some(row=>row.photoId===photoId);
+}
+
 export async function serveClubRecords(template,kind,env) {
   let rows=[];
   const withdrawn = new Set();
   if (env.DB) {
     try {
-      const query = await env.DB.prepare(
-        'SELECT r.source_id,r.title,r.date,r.category,r.placing,r.youtube,r.edited,r.deleted,r.member_names, '+
-        'p.id AS visible_photo_id,p.source_id AS photo_source_id FROM results r '+
-        'LEFT JOIN photos p ON r.photo_id=p.id AND p.deleted=0'
-      ).all();
-      const excluded = new Set(unlistedPhotoSources);
-      rows = query.results.map(row => excluded.has(row.photo_source_id) ? {...row,visible_photo_id:null} : row);
+      rows = await liveClubRecords(env.DB);
       if (kind === 'honours') {
         const photos = archiveAwards.map(item => item.photoId).filter(Boolean);
         const hidden = await env.DB.prepare('SELECT id FROM photos WHERE deleted<>0 AND id IN (SELECT value FROM json_each(?))')

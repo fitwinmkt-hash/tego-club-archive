@@ -1,4 +1,5 @@
 import { layoutMosaic, mosaicPath } from './tego-mosaic.js?v=12';
+import { initGalleryAccess } from './gallery-access.js?v=22';
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -48,7 +49,7 @@ function createFilters(onChange) {
   return form;
 }
 
-export function mountGallery(root) {
+function mountMemberGallery(root, signal, verifyMembership) {
   const tools = element('div', 'pg-tools');
   const viewport = element('div', 'pg-viewport');
   const plane = element('div', 'pg-plane');
@@ -139,66 +140,38 @@ export function mountGallery(root) {
   preview.setAttribute('aria-hidden', 'true');
   preview.hidden = true;
   const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
-  let previewTimer;
+  let previewTimer, previewRevision = 0;
   function hidePreview() {
     clearTimeout(previewTimer);
+    previewRevision++;
     preview.hidden = true;
+    preview.replaceChildren();
   }
   function photoUrl(item, kind) {
     return '/api/photos/' + encodeURIComponent(item.id) + '/' + kind;
   }
-  function placeholder(index, thumbnail) {
-    const item = items[index];
-    if (thumbnail?.naturalWidth) {
-      const copy = element('canvas', 'pg-loading-thumb');
-      const scale = Math.min(1, 640 / Math.max(thumbnail.naturalWidth, thumbnail.naturalHeight));
-      copy.width = Math.max(1, Math.round(thumbnail.naturalWidth * scale));
-      copy.height = Math.max(1, Math.round(thumbnail.naturalHeight * scale));
-      copy.getContext('2d').drawImage(thumbnail, 0, 0, copy.width, copy.height);
-      return copy;
-    }
-    if (atlasImage && hasSlot(item)) {
-      const copy = element('canvas', 'pg-loading-mini');
-      copy.width = copy.height = atlas.tileSize;
-      paintSlot(copy.getContext('2d'), item, 0, 0, copy.width, copy.height);
-      return copy;
-    }
-    if (item.mini) {
-      const img = element('img', 'pg-loading-mini');
-      img.alt = '';
-      img.src = item.mini;
-      return img;
-    }
-  }
-  function showWhenReady(container, img, fallback) {
-    if (fallback) {
-      img.hidden = true;
-      container.replaceChildren(fallback, img);
-    } else container.replaceChildren(img);
-    img.addEventListener('load', () => {
-      fallback?.remove();
-      img.hidden = false;
-    }, {once:true});
-  }
   function showPreview(tile, delay) {
     hidePreview();
     if (dialog.open || !tile) return;
+    const revision = previewRevision;
     previewTimer = setTimeout(() => {
       if (!tile.isConnected || dialog.open) return;
-      const index = Number(tile.dataset.index);
-      const item = items[index];
+      const item = items[Number(tile.dataset.index)];
       const img = element('img');
       img.alt = '';
-      showWhenReady(preview, img, placeholder(index, tile.querySelector('img')));
-      preview.dataset.id = item.id;
+      img.onload = () => {
+        if (revision !== previewRevision || signal.aborted || dialog.open || !tile.isConnected) return;
+        preview.replaceChildren(img);
+        preview.hidden = false;
+        const r = tile.getBoundingClientRect();
+        const width = preview.offsetWidth, height = preview.offsetHeight;
+        const left = r.left + r.width / 2 - width / 2;
+        const top = r.top > height + 15 ? r.top - height - 8 : r.bottom + 8;
+        preview.style.left = Math.max(8, Math.min(innerWidth - width - 8, left)) + 'px';
+        preview.style.top = Math.max(8, Math.min(innerHeight - height - 8, top)) + 'px';
+      };
+      img.onerror = () => { if (!signal.aborted && revision === previewRevision) verifyMembership(); };
       img.src = photoUrl(item, 'thumb');
-      preview.hidden = false;
-      const r = tile.getBoundingClientRect();
-      const width = preview.offsetWidth, height = preview.offsetHeight;
-      const left = r.left + r.width / 2 - width / 2;
-      const top = r.top > height + 15 ? r.top - height - 8 : r.bottom + 8;
-      preview.style.left = Math.max(8, Math.min(innerWidth - width - 8, left)) + 'px';
-      preview.style.top = Math.max(8, Math.min(innerHeight - height - 8, top)) + 'px';
     }, delay);
   }
 
@@ -217,7 +190,7 @@ export function mountGallery(root) {
   back.classList.add('pg-prev');
   next.classList.add('pg-next');
   dialog.append(closing, media, back, next, problem);
-  let swipeStart;
+  let swipeStart, photoRevision = 0;
   media.addEventListener('touchstart', e => {
     swipeStart = e.touches.length === 1 ? e.touches[0] : null;
   }, {passive:true});
@@ -237,7 +210,12 @@ export function mountGallery(root) {
       showPhoto(selected + (e.key === 'ArrowRight' ? 1 : -1));
     }
   });
-  dialog.addEventListener('close', () => { tiles[selected]?.focus({preventScroll:true}); hidePreview(); });
+  dialog.addEventListener('close', () => {
+    photoRevision++;
+    media.replaceChildren();
+    tiles[selected]?.focus({preventScroll:true});
+    hidePreview();
+  });
   function select(index) {
     if (tiles[selected]) tiles[selected].tabIndex = -1;
     selected = index;
@@ -251,16 +229,28 @@ export function mountGallery(root) {
     const img = element('img', 'pg-original');
     img.alt = item.title || 'TEGO 사진';
     problem.replaceChildren();
-    const thumb = preview.dataset.id === item.id && preview.querySelector('img:not(.pg-loading-mini)');
-    showWhenReady(media, img, placeholder(index, thumb?.naturalWidth ? thumb : tiles[index].querySelector('img')));
-    img.addEventListener('error', () => {
-      if (img.isConnected) problem.replaceChildren('사진을 불러오지 못했습니다. ', button('다시 시도', () => showPhoto(selected)));
-    }, {once:true});
+    const revision = ++photoRevision;
+    // Only display an enlargement after the protected image request succeeds.
+    // A previously drawn atlas or thumbnail cannot stand in for fresh access.
+    const active = () => !signal.aborted && revision === photoRevision;
+    const openView = () => {
+      back.disabled = index === 0;
+      next.disabled = index === items.length - 1;
+      if (!dialog.open) dialog.showModal();
+    };
+    img.onload = () => {
+      if (!active()) return;
+      media.replaceChildren(img);
+      openView();
+    };
+    img.onerror = async () => {
+      if (!active() || !await verifyMembership() || !active()) return;
+      media.replaceChildren();
+      problem.replaceChildren('사진을 불러오지 못했습니다. ', button('다시 시도', () => showPhoto(selected)));
+      openView();
+    };
     img.fetchPriority = 'high';
     img.src = photoUrl(item, 'file');
-    back.disabled = index === 0;
-    next.disabled = index === items.length - 1;
-    if (!dialog.open) dialog.showModal();
   }
   function fitWidth() {
     return Math.min(viewport.clientWidth, viewport.clientHeight * layout.width / layout.height || viewport.clientWidth);
@@ -433,7 +423,11 @@ export function mountGallery(root) {
     status.textContent = '사진을 불러오는 중…';
     try {
       const query = new URLSearchParams([['format','atlas'], ...filters]);
-      const response = await fetch('/api/photos/mosaic?' + query, {signal:current.signal, credentials:'same-origin'});
+      const response = await fetch('/api/photos/mosaic?' + query, {signal:current.signal, credentials:'same-origin', cache:'no-store'});
+      if (request !== current) return;
+      if (response.status === 401 || response.status === 403) {
+        await verifyMembership();
+      }
       if (!response.ok) throw new Error('Photo collection unavailable');
       const data = await response.json();
       if (request !== current) return;
@@ -453,10 +447,21 @@ export function mountGallery(root) {
   }
   if (root.hasAttribute('data-gallery-filters')) tools.append(createFilters(nextFilters => {filters = nextFilters; load();}));
   root.append(tools, viewport, status, footer, preview, dialog);
-  if ('ResizeObserver' in window) new ResizeObserver(updateSize).observe(viewport);
-  compact.addEventListener('change', updateSize);
-  addEventListener('resize', () => {hidePreview(); updateSize();}, {passive:true});
-  addEventListener('scroll', hidePreview, {passive:true, capture:true});
+  const resize = 'ResizeObserver' in window ? new ResizeObserver(updateSize) : null;
+  resize?.observe(viewport);
+  compact.addEventListener('change', updateSize, {signal});
+  addEventListener('resize', () => {hidePreview(); updateSize();}, {passive:true, signal});
+  addEventListener('scroll', hidePreview, {passive:true, capture:true, signal});
+  signal.addEventListener('abort', () => {
+    request?.abort();
+    request = null;
+    resize?.disconnect();
+    detailedTiles?.disconnect();
+    detailedTiles = null;
+    hidePreview();
+    if (dialog.open) dialog.close();
+    for (const node of [tools, viewport, status, footer, preview, dialog]) node.remove();
+  }, {once:true});
   load();
 }
-document.querySelectorAll('[data-photo-gallery]').forEach(mountGallery);
+document.querySelectorAll('[data-photo-gallery]').forEach(root => initGalleryAccess(root, mountMemberGallery));
